@@ -1,0 +1,542 @@
+{
+  "name": "Auto Email Replier (Text Classifier)",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "-from:me -category:promotions -category:social -category:updates -from:noreply -from:no-reply -from:donotreply",
+          "readStatus": "unread"
+        },
+        "options": {}
+      },
+      "id": "674a6a24-1ad4-4283-8cb4-d9f7fcf834c9",
+      "name": "New Email Received",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        384
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "WYYxkGIqSThPEqoc",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f-message-id",
+              "name": "messageId",
+              "value": "={{ $json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "f-thread-id",
+              "name": "threadId",
+              "value": "={{ $json.threadId }}",
+              "type": "string"
+            },
+            {
+              "id": "f-sender-email",
+              "name": "senderEmail",
+              "value": "={{ $json.from?.value?.[0]?.address ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f-sender-name",
+              "name": "senderName",
+              "value": "={{ $json.from?.value?.[0]?.name || \"there\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f-subject",
+              "name": "subject",
+              "value": "={{ $json.subject ?? \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f-body",
+              "name": "body",
+              "value": "={{ ($json.text ?? \"\").slice(0, 4000) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7cc911a7-34fb-4904-98f3-00fd8910f71f",
+      "name": "Extract Email Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "inputText": "=Subject: {{ $json.subject }}\n{{ $json.body }}",
+        "categories": {
+          "categories": [
+            {
+              "category": "General Inquiry",
+              "description": "A general question about the business, products, services, pricing, hours, or availability."
+            },
+            {
+              "category": "Support Request",
+              "description": "A customer reporting a problem, bug, or needing help with something they already purchased or use."
+            },
+            {
+              "category": "Sales Lead",
+              "description": "Someone interested in buying, requesting a quote or demo, partnership, or business proposal."
+            },
+            {
+              "category": "Complaint",
+              "description": "An unhappy customer expressing dissatisfaction, anger, or requesting a refund."
+            },
+            {
+              "category": "Spam",
+              "description": "Unsolicited marketing, newsletters, automated notifications, phishing, or irrelevant mass emails that need no reply."
+            }
+          ]
+        },
+        "options": {
+          "multiClass": false,
+          "fallback": "other"
+        }
+      },
+      "id": "31adc91d-652c-4a2e-80d0-7a602eaf7100",
+      "name": "Classify Email",
+      "type": "@n8n/n8n-nodes-langchain.textClassifier",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "temperature": 0
+        }
+      },
+      "id": "0b5329e2-644b-4da8-8497-d5204dd269ba",
+      "name": "Gemini Classifier Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        528,
+        736
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "elWukrUwBohbWvxa",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "g-inquiry",
+              "name": "replyGuidance",
+              "value": "This is a general inquiry. Answer helpfully and briefly. If you do not know a specific fact (like exact pricing), do not invent it; say the team will follow up with details.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "751cc506-a8bd-48b3-b7b8-fb99d58bc772",
+      "name": "Guidance: General Inquiry",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Customer name: {{ $json.senderName }}\nSubject: {{ $json.subject }}\nEmail body:\n{{ $json.body }}\n\nReply guidance: {{ $json.replyGuidance }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You write polite, concise, professional email replies on behalf of our team. Address the customer by first name, keep the reply under 150 words, and sign off as \"The Support Team\". Output ONLY the plain-text email body: no subject line, no markdown, no placeholders in brackets. Never invent facts, prices, policies, or promises."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "bd19348d-1b5b-48d1-9d6b-b12c5faf2dcc",
+      "name": "Draft Reply",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1024,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "options": {
+          "maxOutputTokens": 1024,
+          "temperature": 0.4
+        }
+      },
+      "id": "1234f933-16e8-4698-bd06-da021c068638",
+      "name": "Gemini Reply Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1104,
+        512
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "elWukrUwBohbWvxa",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "g-support",
+              "name": "replyGuidance",
+              "value": "This is a support request. Acknowledge the problem, apologize for the inconvenience, ask for any missing details (account email, steps to reproduce, screenshots), and say the support team will follow up shortly.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "bc262a51-f47b-4a55-9dc7-c4279f806d4d",
+      "name": "Guidance: Support Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        800,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "g-sales",
+              "name": "replyGuidance",
+              "value": "This is a sales lead. Thank them for their interest, be enthusiastic but professional, and offer to schedule a call or demo. Do not quote prices or make commitments.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "d6fb525c-bc95-46ea-acec-a8fe42aabeca",
+      "name": "Guidance: Sales Lead",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        800,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "g-complaint",
+              "name": "replyGuidance",
+              "value": "This is a complaint. Respond with genuine empathy, apologize sincerely, do not be defensive, do not promise refunds or compensation, and say a team member will personally review the issue and contact them soon.",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "10355115-b701-4d94-ad35-3dbb9518be3d",
+      "name": "Guidance: Complaint",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        800,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "markAsRead",
+        "messageId": "={{ $json.messageId }}"
+      },
+      "id": "5db82f78-c5ed-4687-b165-570c5c215d3a",
+      "name": "Mark Spam as Read",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        768
+      ],
+      "webhookId": "1ca21ee1-f72e-4527-861d-ac5a1e23df6a",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "WYYxkGIqSThPEqoc",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "reply",
+        "messageId": "={{ $('Extract Email Fields').item.json.messageId }}",
+        "emailType": "text",
+        "message": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false,
+          "replyToSenderOnly": true
+        }
+      },
+      "id": "6d83da3d-5c4a-4917-a761-6307698d2fe3",
+      "name": "Send Reply",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1376,
+        288
+      ],
+      "webhookId": "6198dd3f-5a0d-4cd0-ae70-35535a937d27",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "WYYxkGIqSThPEqoc",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "markAsRead",
+        "messageId": "={{ $('Extract Email Fields').item.json.messageId }}"
+      },
+      "id": "54f2c475-4520-4dfe-a053-10195dc0cefd",
+      "name": "Mark Replied as Read",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1600,
+        288
+      ],
+      "webhookId": "27fa7c56-43eb-4eec-ae14-edb9bdb4d188",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "WYYxkGIqSThPEqoc",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Auto Email Replier\nGmail polls for unread emails, the Text Classifier sorts them into categories, and Gemini drafts a tailored reply that is sent in-thread.\n\n- **Spam** is marked read, no reply.\n- **Other** (no clear match) stays unread in your inbox for manual review.\n- Edit the category descriptions and the \"Draft Reply\" system prompt to match your business.",
+        "color": 4
+      },
+      "id": "753c07d8-e2e3-42c9-a0a2-6aa77da277c1",
+      "name": "Sticky Note 57631dd3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        736,
+        960
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "New Email Received": {
+      "main": [
+        [
+          {
+            "node": "Extract Email Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Email Fields": {
+      "main": [
+        [
+          {
+            "node": "Classify Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Email": {
+      "main": [
+        [
+          {
+            "node": "Guidance: General Inquiry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guidance: Support Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guidance: Sales Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Guidance: Complaint",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Spam as Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Classifier Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Classify Email",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guidance: General Inquiry": {
+      "main": [
+        [
+          {
+            "node": "Draft Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Reply": {
+      "main": [
+        [
+          {
+            "node": "Send Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Reply Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Draft Reply",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guidance: Support Request": {
+      "main": [
+        [
+          {
+            "node": "Draft Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guidance: Sales Lead": {
+      "main": [
+        [
+          {
+            "node": "Draft Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guidance: Complaint": {
+      "main": [
+        [
+          {
+            "node": "Draft Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Reply": {
+      "main": [
+        [
+          {
+            "node": "Mark Replied as Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "95b4e950-2c7f-4ac0-9f15-98ec0d4853db",
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp",
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ca596e673e5ebd28a70eea197826241910ae1bb84f2a2fbf7f06fc68ca390811"
+  },
+  "nodeGroups": [],
+  "id": "K8rJnGr2ZG0Drd2S",
+  "tags": []
+}
